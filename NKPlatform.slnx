@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/services/" />
+  <Folder Name="/services/control-api/">
+    <Project Path="services/control-api/NkPlatform.ControlApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/integration/">
+    <Project Path="tests/integration/NkPlatform.ControlApi.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,7 @@
+# NK Platform control API
+
+ASP.NET Core Stage 1 management API. It implements health/readiness, generic OIDC bearer validation, Development-only subject authentication, deny-by-default authorization, PostgreSQL migrations/RLS, append-only audit events and safe seed data. Classified protected results fail closed: their required audit event commits before the HTTP result is executed, while health endpoints remain independent of audit persistence.
+
+Use the repository-root commands `pwsh -File tools/dev-api.ps1 -Action Migrate`, `-Action Run`, and `-Action Test`. OpenAPI/Swagger is exposed only in Development. The application refuses Development authentication under Production and refuses OIDC mode without authority/audience.
+
+Ordered migrations are under `Database/Migrations/`; `001_stage1_foundation.sql` creates the model and policies, `002_audit_function_hardening.sql` hardens audit-function search paths, `003_subject_context_hardening.sql` rejects authorization-helper subject substitution, `004_idempotency_request_binding.sql` adds request-digest and actor binding, and `005_generalized_idempotency_binding.sql` adds stable result classification plus the global key namespace used by site creation and membership removal. Ordinary, platform and audit-write paths use distinct `NOBYPASSRLS` roles. Local development uses the bootstrap login only to assume those roles; production requires separate login credentials.
