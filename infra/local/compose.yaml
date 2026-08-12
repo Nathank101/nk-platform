@@ -1,0 +1,121 @@
+name: nk-platform-local
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_DB: ${NK_POSTGRES_DB:?copy .env.example to .env}
+      POSTGRES_USER: ${NK_POSTGRES_USER:?set a local-only user}
+      POSTGRES_PASSWORD: ${NK_POSTGRES_PASSWORD:?set a random local-only password}
+    ports:
+      - "127.0.0.1:${NK_POSTGRES_PORT:-54320}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [control-data]
+
+  nats:
+    image: nats:2.11-alpine@sha256:e4bf19f15fd3218814a4e3c9e0064e1334bd8aa20d5984b9f1a0afd084f8cc00
+    command: ["--jetstream", "--store_dir=/data", "--http_port=8222"]
+    ports:
+      - "127.0.0.1:${NK_NATS_CLIENT_PORT:-42220}:4222"
+      - "127.0.0.1:${NK_NATS_MONITOR_PORT:-18222}:8222"
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [control-data]
+
+  redis:
+    image: redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    profiles: ["presence"]
+    ports:
+      - "127.0.0.1:${NK_REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [control-data]
+
+  migrate:
+    build:
+      context: ../../services/control-api
+    command: ["migrate", "--seed"]
+    profiles: ["apps"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Authentication__Mode: Development
+      Database__ConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_USER};Password=${NK_POSTGRES_PASSWORD};Include Error Detail=false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [control-data]
+
+  control-api:
+    build:
+      context: ../../services/control-api
+    profiles: ["apps"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      Authentication__Mode: Development
+      Database__ConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_USER};Password=${NK_POSTGRES_PASSWORD};Include Error Detail=false"
+    ports:
+      - "127.0.0.1:${NK_API_PORT:-5080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [control-data]
+
+  portal:
+    build:
+      context: ../../apps/portal
+      target: development
+    profiles: ["apps"]
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: 1
+      NK_DEV_AUTH_ENABLED: "true"
+      NK_CONTROL_API_URL: http://control-api:8080
+      NK_PORTAL_TRUSTED_ORIGINS: ${NK_PORTAL_TRUSTED_ORIGINS:?NK_PORTAL_TRUSTED_ORIGINS is required}
+    ports:
+      - "127.0.0.1:${NK_PORTAL_PORT:-3000}:3000"
+    depends_on:
+      control-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/sign-in"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [control-data]
+
+networks:
+  control-data:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  nats-data:

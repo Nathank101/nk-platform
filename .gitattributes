@@ -1,0 +1,100 @@
+# Normalise all detected text files to LF across Windows, Linux and FreeBSD.
+* text=auto eol=lf
+
+# Source code and project/build metadata.
+*.cs          text eol=lf
+*.csproj      text eol=lf
+*.fs          text eol=lf
+*.fsproj      text eol=lf
+*.vb          text eol=lf
+*.vbproj      text eol=lf
+*.props       text eol=lf
+*.targets     text eol=lf
+*.sln         text eol=lf
+*.ts          text eol=lf
+*.tsx         text eol=lf
+*.js          text eol=lf
+*.jsx         text eol=lf
+*.mjs         text eol=lf
+*.cjs         text eol=lf
+*.css         text eol=lf
+*.scss        text eol=lf
+*.html        text eol=lf
+*.sql         text eol=lf
+*.proto       text eol=lf
+
+# Documentation, contracts and configuration.
+*.md          text eol=lf
+*.txt         text eol=lf
+*.json        text eol=lf
+*.jsonc       text eol=lf
+*.yaml        text eol=lf
+*.yml         text eol=lf
+*.toml        text eol=lf
+*.xml         text eol=lf
+*.config      text eol=lf
+*.conf        text eol=lf
+*.ini         text eol=lf
+*.editorconfig text eol=lf
+*.env.example text eol=lf
+.gitignore    text eol=lf
+.gitattributes text eol=lf
+Dockerfile    text eol=lf
+Dockerfile.*  text eol=lf
+
+# Shell and automation scripts.
+*.sh          text eol=lf
+*.bash        text eol=lf
+*.zsh         text eol=lf
+*.fish        text eol=lf
+*.ps1         text eol=lf
+*.psm1        text eol=lf
+*.psd1        text eol=lf
+
+# Images.
+*.png         binary
+*.jpg         binary
+*.jpeg        binary
+*.gif         binary
+*.webp        binary
+*.ico         binary
+*.bmp         binary
+*.tif         binary
+*.tiff        binary
+
+# Archives and packaged artifacts.
+*.zip         binary
+*.tar         binary
+*.gz          binary
+*.tgz         binary
+*.bz2         binary
+*.xz          binary
+*.7z          binary
+*.rar         binary
+*.nupkg       binary
+
+# Certificates, keystores and cryptographic material.
+*.cer         binary
+*.crt         binary
+*.der         binary
+*.pem         binary
+*.p7b         binary
+*.p7c         binary
+*.p12         binary
+*.pfx         binary
+*.jks         binary
+
+# Compiled and other binary formats.
+*.dll         binary
+*.exe         binary
+*.pdb         binary
+*.so          binary
+*.dylib       binary
+*.a           binary
+*.lib         binary
+*.o           binary
+*.obj         binary
+*.class       binary
+*.jar         binary
+*.wasm        binary
+*.pdf         binary

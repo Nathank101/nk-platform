@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.nk.invalid/v1/device-receipt.schema.json",
+  "title": "NK device receipt v1 proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tenant_id", "device_id", "job_instance_id", "status", "recorded_at", "envelope_digest", "device_key_id", "signature"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "device_id": { "type": "string", "format": "uuid" },
+    "job_instance_id": { "type": "string", "format": "uuid" },
+    "status": { "enum": ["acknowledged", "running", "succeeded", "failed", "rejected", "expired", "cancelled"] },
+    "recorded_at": { "type": "string", "format": "date-time" },
+    "envelope_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43,128}$" },
+    "reason_code": { "type": "string", "maxLength": 128 },
+    "output_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43,128}$" },
+    "device_key_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "signature": { "type": "string", "minLength": 43, "maxLength": 1024 }
+  }
+}
