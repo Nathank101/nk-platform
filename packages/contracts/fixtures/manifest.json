@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    { "fixture": "valid/enrolment-invitation.json", "schema": "v1/enrolment-invitation.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/enrolment-request.json", "schema": "v1/enrolment-request.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/device-capability-declaration.json", "schema": "v1/device-capability-declaration.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/device-entitlement.json", "schema": "v1/device-entitlement.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/device-entitlement-revoked.json", "schema": "v1/device-entitlement.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/device-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/job-envelope.json", "schema": "v1/job-envelope.schema.json", "expect": "schema-valid" },
+    { "fixture": "valid/device-receipt.json", "schema": "v1/device-receipt.schema.json", "expect": "schema-valid" },
+    { "fixture": "invalid/unknown-version-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-invalid", "category": "unknown-version" },
+    { "fixture": "invalid/unknown-field-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-invalid", "category": "unknown-field" },
+    { "fixture": "invalid/capability-invalid-invitation.json", "schema": "v1/enrolment-invitation.schema.json", "expect": "schema-invalid", "category": "capability-invalid" },
+    { "fixture": "invalid/unknown-job-type.json", "schema": "v1/job-envelope.schema.json", "expect": "schema-invalid", "category": "unknown-job-type" },
+    { "fixture": "invalid/format-invalid-uuid-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-invalid", "category": "format-invalid-uuid" },
+    { "fixture": "invalid/format-impossible-date-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-invalid", "category": "format-invalid-date-time-impossible" },
+    { "fixture": "invalid/format-noncanonical-date-heartbeat.json", "schema": "v1/device-heartbeat.schema.json", "expect": "schema-invalid", "category": "format-invalid-date-time-noncanonical" },
+    { "fixture": "invalid/origin-invalid-port-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "format-invalid-uri" },
+    { "fixture": "invalid/origin-http-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-http" },
+    { "fixture": "invalid/origin-credentials-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-credentials" },
+    { "fixture": "invalid/origin-path-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-path" },
+    { "fixture": "invalid/origin-query-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-query" },
+    { "fixture": "invalid/origin-fragment-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-fragment" },
+    { "fixture": "invalid/origin-malformed-host-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-host" },
+    { "fixture": "invalid/origin-lookalike-host-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-host" },
+    { "fixture": "invalid/origin-uppercase-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-noncanonical" },
+    { "fixture": "invalid/origin-default-port-enrolment-result.json", "schema": "v1/enrolment-result.schema.json", "expect": "schema-invalid", "category": "origin-noncanonical" },
+    { "fixture": "invalid/active-empty-device-entitlement.json", "schema": "v1/device-entitlement.schema.json", "expect": "schema-invalid", "category": "entitlement-active-empty" },
+    { "fixture": "invalid/revoked-capability-device-entitlement.json", "schema": "v1/device-entitlement.schema.json", "expect": "schema-invalid", "category": "entitlement-revoked-capability" },
+    { "fixture": "malformed/enrolment-request.malformed", "schema": "v1/enrolment-request.schema.json", "expect": "malformed-json", "category": "malformed" },
+    {
+      "fixture": "runtime-invalid/expired-job-envelope.json",
+      "schema": "v1/job-envelope.schema.json",
+      "expect": "runtime-invalid",
+      "category": "expired",
+      "runtime_rule": "Reject when expires_at is at or before trusted current time after the approved clock-skew calculation; JSON Schema cannot compare a timestamp with now."
+    },
+    {
+      "fixture": "runtime-invalid/incorrect-scope-heartbeat.json",
+      "schema": "v1/device-heartbeat.schema.json",
+      "expect": "runtime-invalid",
+      "category": "incorrect-scope",
+      "runtime_rule": "Reject unless tenant_id, device_id and certificate_id exactly match the authenticated active device and server database scope; JSON Schema has no authenticated context."
+    },
+    {
+      "fixture": "runtime-invalid/substituted-device-entitlement.json",
+      "schema": "v1/device-entitlement.schema.json",
+      "expect": "runtime-invalid",
+      "category": "entitlement-substitution",
+      "runtime_rule": "Reject unless entitlement ID, tenant ID, device ID, revision and signer bind to the authenticated device and its last accepted monotonic entitlement lineage; schema validation has no authenticated or persisted context."
+    },
+    {
+      "fixture": "runtime-invalid/substituted-capability-device-entitlement.json",
+      "schema": "v1/device-entitlement.schema.json",
+      "expect": "runtime-invalid",
+      "category": "entitlement-bundle-capability-substitution",
+      "runtime_rule": "Reject when an already accepted entitlement revision is presented with a different signed payload digest, module, capability or subscription mapping; runtime must verify signature/digest, identical same-revision content and the current authoritative subscription."
+    },
+    {
+      "fixture": "runtime-invalid/unsupported-capability-device-entitlement.json",
+      "schema": "v1/device-entitlement.schema.json",
+      "expect": "runtime-restricted",
+      "category": "entitlement-capability-unsupported",
+      "runtime_rule": "The entitlement remains valid commercial authorization, but the device must not enable or execute this capability unless it is also present in the latest local declaration and reviewed provider catalogue; report the unsupported state at the next heartbeat."
+    }
+  ]
+}

@@ -113,7 +113,7 @@ try {
   }
   $testResults = Join-Path $evidenceRoot 'test-results'
   Invoke-LoggedStep 'dotnet-security-tests' {
-    & pwsh -NoProfile -File (Join-Path $root 'tools/dev-api.ps1') -Action Test -ResultsDirectory $testResults -ExpectedTestCount 38
+    & pwsh -NoProfile -File (Join-Path $root 'tools/dev-api.ps1') -Action Test -ResultsDirectory $testResults -ExpectedTestCount 67
   }
 
   Push-Location (Join-Path $root 'apps/portal')

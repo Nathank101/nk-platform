@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NkPlatform.ControlApi.Api;
+using NkPlatform.ControlApi.Configuration;
 using Npgsql;
 
 namespace NkPlatform.ControlApi.Data;
@@ -8,7 +9,9 @@ public enum CreateSiteDisposition
 {
     Created,
     Replayed,
-    Conflict
+    Conflict,
+    CapacityExceeded,
+    LowEntropyRejected
 }
 
 public sealed record CreateSiteOperationResult(CreateSiteDisposition Disposition, SiteSummary? Site);
@@ -18,12 +21,17 @@ public enum RemoveMembershipDisposition
     Removed,
     NoOp,
     Replayed,
-    Conflict
+    Conflict,
+    CapacityExceeded,
+    LowEntropyRejected
 }
 
 public sealed record RemoveMembershipOperationResult(RemoveMembershipDisposition Disposition);
 
-public sealed class ControlPlaneRepository(DatabaseSessionFactory sessions, AccessService access)
+public sealed class ControlPlaneRepository(
+    DatabaseSessionFactory sessions,
+    AccessService access,
+    IdempotencyOptions idempotencyOptions)
 {
     public async Task<IReadOnlyList<ServiceProviderSummary>> ListServiceProvidersAsync(string subject, CancellationToken cancellationToken)
     {
@@ -97,7 +105,8 @@ public sealed class ControlPlaneRepository(DatabaseSessionFactory sessions, Acce
             TenantId: customerId,
             CorrelationId: correlationId), cancellationToken);
         const string operation = "site.create";
-        await IdempotencyStore.AcquireKeyLockAsync(session, idempotencyKey, cancellationToken);
+        await IdempotencyStore.AcquireTenantQuotaLockAsync(session, customerId, cancellationToken);
+        await IdempotencyStore.AcquireKeyLockAsync(session, customerId, idempotencyKey, cancellationToken);
         var existingBinding = await IdempotencyStore.ReadForTenantAsync(
             session, customerId, idempotencyKey, cancellationToken);
 
@@ -134,6 +143,32 @@ public sealed class ControlPlaneRepository(DatabaseSessionFactory sessions, Acce
                 Metadata: new Dictionary<string, object?>()), cancellationToken);
             await session.CommitAsync(cancellationToken);
             return new CreateSiteOperationResult(CreateSiteDisposition.Replayed, existingSite);
+        }
+
+        if (idempotencyKey.Length < 32)
+        {
+            return new CreateSiteOperationResult(CreateSiteDisposition.LowEntropyRejected, null);
+        }
+
+        if (!await IdempotencyStore.HasCapacityAsync(
+            session, customerId, idempotencyOptions.MaxRecordsPerTenant, cancellationToken))
+        {
+            await AuditWriter.WriteInSessionAsync(session, new AuditWriteRequest(
+                TenantId: customerId,
+                ProviderId: null,
+                ActorSubject: subject,
+                Action: "site.create.capacity-exceeded",
+                ResourceType: "site",
+                ResourceId: null,
+                Outcome: "denied",
+                CorrelationId: correlationId,
+                Metadata: new Dictionary<string, object?>
+                {
+                    ["operation"] = operation,
+                    ["reason"] = "tenant_idempotency_capacity"
+                }), cancellationToken);
+            await session.CommitAsync(cancellationToken);
+            return new CreateSiteOperationResult(CreateSiteDisposition.CapacityExceeded, null);
         }
 
         var siteId = Guid.NewGuid();
@@ -276,7 +311,8 @@ public sealed class ControlPlaneRepository(DatabaseSessionFactory sessions, Acce
             TenantId: customerId,
             CorrelationId: correlationId), cancellationToken);
         const string operation = "membership.remove";
-        await IdempotencyStore.AcquireKeyLockAsync(session, idempotencyKey, cancellationToken);
+        await IdempotencyStore.AcquireTenantQuotaLockAsync(session, customerId, cancellationToken);
+        await IdempotencyStore.AcquireKeyLockAsync(session, customerId, idempotencyKey, cancellationToken);
         var existingBinding = await IdempotencyStore.ReadForTenantAsync(
             session, customerId, idempotencyKey, cancellationToken);
 
@@ -330,6 +366,32 @@ public sealed class ControlPlaneRepository(DatabaseSessionFactory sessions, Acce
                 }), cancellationToken);
             await session.CommitAsync(cancellationToken);
             return new RemoveMembershipOperationResult(RemoveMembershipDisposition.Replayed);
+        }
+
+        if (idempotencyKey.Length < 32)
+        {
+            return new RemoveMembershipOperationResult(RemoveMembershipDisposition.LowEntropyRejected);
+        }
+
+        if (!await IdempotencyStore.HasCapacityAsync(
+            session, customerId, idempotencyOptions.MaxRecordsPerTenant, cancellationToken))
+        {
+            await AuditWriter.WriteInSessionAsync(session, new AuditWriteRequest(
+                TenantId: customerId,
+                ProviderId: null,
+                ActorSubject: subject,
+                Action: "membership.remove.capacity-exceeded",
+                ResourceType: "membership",
+                ResourceId: membershipId,
+                Outcome: "denied",
+                CorrelationId: correlationId,
+                Metadata: new Dictionary<string, object?>
+                {
+                    ["operation"] = operation,
+                    ["reason"] = "tenant_idempotency_capacity"
+                }), cancellationToken);
+            await session.CommitAsync(cancellationToken);
+            return new RemoveMembershipOperationResult(RemoveMembershipDisposition.CapacityExceeded);
         }
 
         var resultCode = targetIsActive ? "membership.removed" : "membership.remove.noop";

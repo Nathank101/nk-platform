@@ -123,22 +123,23 @@ public sealed class MembershipIdempotencySecurityTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task Tenant_substitution_returns_conflict_without_cross_tenant_details()
+    public async Task Same_key_in_different_tenants_has_independent_membership_bindings()
     {
         var alder = await database.CustomerIdAsync("alder-finch");
         var brightwell = await database.CustomerIdAsync("brightwell");
         var key = NewKey();
+        var firstMembership = Guid.NewGuid();
         using var firstClient = CreateClient("alder-admin", key);
-        using var first = await RemoveAsync(firstClient, alder, Guid.NewGuid());
+        using var first = await RemoveAsync(firstClient, alder, firstMembership);
         Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
 
-        using var conflictClient = CreateClient("harbour-admin", key);
-        using var conflict = await RemoveAsync(conflictClient, brightwell, Guid.NewGuid());
-        var body = await conflict.Content.ReadAsStringAsync();
+        var secondMembership = Guid.NewGuid();
+        using var secondClient = CreateClient("harbour-admin", key);
+        using var second = await RemoveAsync(secondClient, brightwell, secondMembership);
 
-        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.DoesNotContain(alder.ToString(), body, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(key, body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        Assert.Equal(1, await database.DomainAuditEventCountAsync("membership.remove.noop", firstMembership));
+        Assert.Equal(1, await database.DomainAuditEventCountAsync("membership.remove.noop", secondMembership));
     }
 
     [Fact]

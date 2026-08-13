@@ -1,3 +1,4 @@
+using NkPlatform.ControlApi.Data;
 using Npgsql;
 
 namespace NkPlatform.ControlApi.Api;
@@ -16,11 +17,11 @@ public static class HealthEndpoints
             .WithName("Liveness")
             .WithTags("Health");
 
-        endpoints.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToken cancellationToken) =>
+        endpoints.MapGet("/health/ready", async (RuntimeDatabaseDataSources dataSources, CancellationToken cancellationToken) =>
             {
                 try
                 {
-                    await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+                    await using var connection = await dataSources.Application.OpenConnectionAsync(cancellationToken);
                     await using var command = new NpgsqlCommand("SELECT 1", connection);
                     await command.ExecuteScalarAsync(cancellationToken);
                     return Results.Ok(new { status = "ready", database = "available" });

@@ -8,7 +8,7 @@ Acceptance: required documents/ADRs/scaffold exist; trust boundaries and flows a
 
 Security tests: required-file/phrase check; obvious-secret scan; prohibited operational-code scan; manual consistency review across tenant, identity, jobs, outage, rollback, and regional requirements.
 
-## Stage 1 — Identity, tenancy, audit foundation (close-out candidate)
+## Stage 1 — Identity, tenancy, audit foundation (completed)
 
 Deliver a tenant-aware portal/API skeleton, the production OIDC and BFF security boundary, authorization foundation, PostgreSQL migrations/RLS, append-only audit pipeline, and provider-neutral CI supply-chain baseline. Production IdP integration and customer use remain explicitly deferred. No agent control.
 
@@ -22,19 +22,48 @@ Acceptance criteria:
 
 Security tests: cross-tenant matrix, IDOR, forged claims, role escalation, CSRF/session fixation, SQL injection, pool leakage, audit modify/delete/reorder detection, CI credential/dependency compromise simulation.
 
-## Stage 2 — Secure enrolment and read-only inventory
+## Stage 2 — Device trust and read-only control proof
 
-Deliver a minimally privileged Windows Service that enrols and reports bounded inventory only; no job execution.
+Stage 2 is split so architecture approval cannot be mistaken for runtime approval. [STAGE-2.md](STAGE-2.md) is authoritative for the detailed boundary.
+
+### Stage 2A — architecture, contracts and reuse governance (completed and approved)
 
 Acceptance criteria:
 
-- Device key is generated non-exportably where supported; server stores only public identity, and each device is independently revocable.
-- Enrolment token is atomic single-use and expires within the approved limit; 100 concurrent redemptions yield exactly one success.
-- Inventory schemas are versioned and size bounded; unsupported data is rejected without agent/control-plane crash.
-- Agent retains verified LKG configuration through a 24-hour simulated outage and reconnects with bounded backoff/queue use.
-- Approved Windows 10/11 build matrix passes install, upgrade, uninstall, least-privilege and recovery tests.
+- Device HTTPS/data flows, identities, invitation atomicity, lifecycle, entitlement/declaration separation, modular provider interfaces and human gates are documented without runtime code or migration.
+- All eight versioned contracts parse; positive and schema-negative fixtures behave as declared, while runtime-only expiry/scope/crypto checks are explicitly labelled.
+- Threat model covers stolen invitations, CSR/key substitution, malicious device, entitlement escalation, replay/substitution, CA/update compromise, direct internal-service access and outage/LKG behavior.
+- Component registry records primary upstream/licence evidence, obligations, support/telemetry/update notes, replacement boundary and approval state; Tactical RMM remains blocked without written commercial permission.
+- Stage 1 release checks, new contract checks, links and whitespace pass; diff review confirms no agent, device endpoint, migration, CA, signer or job handler.
 
-Security tests: stolen/replayed/expired/wrong-tenant tokens, malicious inventory fuzzing, impersonation, cert rotate/revoke, local key extraction review, outage/storage-pressure tests.
+Security tests: malformed/unknown-version/unknown-field/capability contract negatives plus review assertions for runtime-only expiry and incorrect scope. These are design tests, not runtime security evidence.
+
+Nathan Kinnersley formally approved this internal architecture and contract baseline on 13 August 2026 in ADR-0018. The same decision accepts ADR-0017's database identity/context, tenant-local idempotency and release secret-scanning remediations for the internal development boundary. It does not claim independent assurance or production readiness.
+
+### Stage 2B — bounded control-plane enrolment foundation (current; authorized with constraints)
+
+Acceptance criteria:
+
+- Only control-plane enrolment endpoints, tenant-scoped database entities/forward migrations and fictional-data device simulators are implemented; no real Windows Service or continuous endpoint runtime exists.
+- Simulator private keys remain simulator-local; server receives only CSR/public material and each simulated device is independently revocable.
+- Invitation redemption is atomic single-use within the approved TTL; 100 concurrent redemptions yield exactly one success and wrong provider/customer/site/capability yields none.
+- Enrolment uses configured normalized HTTPS origins; simulators never receive credentials or routes for NATS, PostgreSQL or Redis.
+- Development-only certificate behavior and two-tenant RLS/API isolation pass; no production certificate, CA/HSM, deployment or customer-use claim is made.
+- Fresh/upgrade migrations, race/replay, audit, authorization, RLS, simulator and targeted security tests pass. A completed review and explicit approval are required before Stage 2C.
+
+Security tests: stolen/replayed/expired/wrong-scope tokens, CSR/key substitution, impersonation, certificate rotate/revoke, local key extraction review, entitlement forgery, direct internal-service access, outage/storage-pressure tests.
+
+### Stage 2C — read-only inventory and harmless communication proof (not authorized)
+
+Acceptance criteria:
+
+- Inventory is versioned, size bounded and untrusted; unsupported/fuzzed data cannot crash the agent/control plane or cross tenant.
+- The only handler is side-effect-free `device.ping` version 1 with empty parameters; no shell, PowerShell, process, patch, support, tunnel, file-transfer or configuration operation exists.
+- Agents reject all unknown, unsigned, modified, expired/future, replayed, wrong-tenant/device/capability/signer work before handler entry.
+- Replay reservation and exact receipt survive restart; 10,000 redeliveries cannot invoke the handler twice, and mismatched substitution never returns the original result.
+- Approved Windows 11 x64 install, upgrade, uninstall, least-privilege and recovery matrix passes.
+
+Security tests: inventory fuzzing; signed-envelope canonicalization/interoperability; replay/reboot/clock boundaries; scope/entitlement substitution; receipt forgery; outage/reconnect expiry; proof of zero ping side effects.
 
 ## Stage 3 — Policy distribution and patch assessment (no install)
 
@@ -132,4 +161,4 @@ Security tests: policy bypass/injection, DNS rebinding/evasion cases, gateway/co
 
 Human approval items are tracked in [PRODUCT.md](PRODUCT.md) and ADR-0006. Approval must name owner, date, rationale, and constraints in an ADR before the dependent stage begins.
 
-ADR-0009 prospectively ratifies Stage 1 as an internal pre-production milestone, records the original process deviation and assigns trigger-bound deferrals. Stage 1 completion still requires a clean, reviewable source revision and passing clean-tree evidence. It never authorizes Stage 2.
+ADR-0009 ratified Stage 1 as an internal pre-production milestone. [ADR-0018](decisions/0018-stage2a-closeout-and-bounded-stage2b-authorization.md) formally approves Stage 2A and prospectively authorizes only the bounded Stage 2B control-plane, database and simulator scope. It does not authorize a real Windows Service, Stage 2C, customer preview, production certificates/data/deployment, patching, arbitrary commands, remote support, WireGuard or OPNsense control. Remaining human and production decisions are listed in [STAGE-2.md](STAGE-2.md), ADR-0006 and ADRs 0013–0018.

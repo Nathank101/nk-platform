@@ -13,11 +13,17 @@ NK Platform will give an MSP a tenant-separated control plane for endpoint inven
 - Security/audit reviewers inspect activity without operational powers.
 - Platform services act through narrowly scoped workload identities.
 
-## Current Stage 1 scope
+## Implemented Stage 1 scope
 
 Stage 0 defined boundaries, contracts and gates. Stage 1 implements the human identity abstraction, platform/MSP/customer/site hierarchy, membership roles, tenant-aware management API, portal and append-only audit foundation. It deliberately delivers no endpoint, RMM or network control.
 
 Stage 1 is an internal pre-production foundation only. It authorizes no customer use, private preview, production deployment or real customer data. Nathan Kinnersley is the interim product owner, interim security owner and Stage 1 approver during solo development; this is not separation of duties. ADR-0009 requires an independent security review before any customer preview.
+
+## Current Stage 2A scope
+
+Stage 2A defines device identity, single-use enrolment, lifecycle states, server-authorized entitlements, modular provider boundaries, outbound device communications and the one harmless future proof job `device.ping`. It consists only of documentation, proposed data/API models, JSON Schemas, fixtures and validation tests. It adds no agent, endpoint, migration, CA, signing key, job dispatcher or handler.
+
+The first implementation target, if Stage 2B is separately approved, is Windows 11 x64. The design keeps Windows Server, Windows on ARM and later macOS/Linux adapters replaceable. Customers may select commercial bundles called Firewall, Patching, RMM, Remote Support or Everything, but those bundle names are billing inputs: the server expands them into explicit capability entitlements, and neither a portal field nor an agent declaration grants authority.
 
 ## Intended capabilities (later stages)
 

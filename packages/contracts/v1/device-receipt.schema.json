@@ -1,21 +1,46 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.nk.invalid/v1/device-receipt.schema.json",
-  "title": "NK device receipt v1 proposal",
+  "title": "NK signed device.ping receipt v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "tenant_id", "device_id", "job_instance_id", "status", "recorded_at", "envelope_digest", "device_key_id", "signature"],
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "enum": ["rejected", "expired"] } },
+        "required": ["status"]
+      },
+      "then": { "required": ["reason_code"] },
+      "else": { "not": { "required": ["reason_code"] } }
+    }
+  ],
+  "required": ["schema_version", "receipt_id", "tenant_id", "device_id", "job_instance_id", "correlation_id", "status", "recorded_at", "envelope_digest", "device_certificate_id", "device_key_id", "signature"],
   "properties": {
     "schema_version": { "const": "1.0" },
+    "receipt_id": { "type": "string", "format": "uuid" },
     "tenant_id": { "type": "string", "format": "uuid" },
     "device_id": { "type": "string", "format": "uuid" },
     "job_instance_id": { "type": "string", "format": "uuid" },
-    "status": { "enum": ["acknowledged", "running", "succeeded", "failed", "rejected", "expired", "cancelled"] },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "status": { "enum": ["acknowledged", "succeeded", "rejected", "expired"] },
     "recorded_at": { "type": "string", "format": "date-time" },
-    "envelope_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43,128}$" },
-    "reason_code": { "type": "string", "maxLength": 128 },
-    "output_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43,128}$" },
+    "envelope_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "reason_code": {
+      "enum": [
+        "schema_unsupported",
+        "signature_invalid",
+        "signer_untrusted",
+        "scope_mismatch",
+        "capability_not_entitled",
+        "capability_not_supported",
+        "not_yet_valid",
+        "expired",
+        "replay_or_substitution",
+        "device_not_active"
+      ]
+    },
+    "device_certificate_id": { "type": "string", "format": "uuid" },
     "device_key_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "signature": { "type": "string", "minLength": 43, "maxLength": 1024 }
+    "signature": { "type": "string", "minLength": 43, "maxLength": 1024, "pattern": "^[A-Za-z0-9_-]+$" }
   }
 }

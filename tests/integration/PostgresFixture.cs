@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using NkPlatform.ControlApi.Configuration;
 using NkPlatform.ControlApi.Data;
 using Npgsql;
 
@@ -13,6 +14,9 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly string databaseName = $"nk_stage1_test_{Guid.NewGuid():N}";
     private readonly string adminConnectionString;
+    private readonly string loginSuffix = Guid.NewGuid().ToString("N")[..12];
+    private readonly List<string> runtimeLogins = [];
+    private readonly string contextCapability = $"test-context-{Guid.NewGuid():N}-{Guid.NewGuid():N}";
 
     public PostgresFixture()
     {
@@ -21,6 +25,11 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     public string DatabaseConnectionString { get; private set; } = string.Empty;
+    public string AdminConnectionString => adminConnectionString;
+    public string ApplicationConnectionString { get; private set; } = string.Empty;
+    public string PlatformConnectionString { get; private set; } = string.Empty;
+    public string AuditConnectionString { get; private set; } = string.Empty;
+    public string ContextCapability => contextCapability;
     public NkApiFactory Factory { get; private set; } = null!;
 
     public async Task InitializeAsync()
@@ -34,14 +43,41 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         var builder = new NpgsqlConnectionStringBuilder(adminConnectionString) { Database = databaseName };
         DatabaseConnectionString = builder.ConnectionString;
+        ApplicationConnectionString = RuntimeConnection($"nk_t_app_{loginSuffix}");
+        PlatformConnectionString = RuntimeConnection($"nk_t_platform_{loginSuffix}");
+        AuditConnectionString = RuntimeConnection($"nk_t_audit_{loginSuffix}");
+        runtimeLogins.AddRange([
+            new NpgsqlConnectionStringBuilder(ApplicationConnectionString).Username!,
+            new NpgsqlConnectionStringBuilder(PlatformConnectionString).Username!,
+            new NpgsqlConnectionStringBuilder(AuditConnectionString).Username!
+        ]);
 
-        await using var dataSource = NpgsqlDataSource.Create(DatabaseConnectionString);
-        var migrations = new MigrationRunner(dataSource, NullLogger<MigrationRunner>.Instance);
+        var databaseOptions = new DatabaseOptions
+        {
+            MigrationConnectionString = DatabaseConnectionString,
+            ApplicationConnectionString = ApplicationConnectionString,
+            PlatformConnectionString = PlatformConnectionString,
+            AuditConnectionString = AuditConnectionString,
+            ContextCapability = contextCapability
+        };
+        await using var migrationDatabase = new MigrationDatabaseDataSource(DatabaseConnectionString);
+        var provisioner = new RuntimeDatabaseLoginProvisioner(
+            migrationDatabase,
+            databaseOptions,
+            NullLogger<RuntimeDatabaseLoginProvisioner>.Instance);
+        var migrations = new MigrationRunner(
+            migrationDatabase,
+            provisioner,
+            NullLogger<MigrationRunner>.Instance);
         await migrations.ApplyAsync(CancellationToken.None);
-        var seed = new DevelopmentSeedService(dataSource, NullLogger<DevelopmentSeedService>.Instance);
+        var seed = new DevelopmentSeedService(migrationDatabase, NullLogger<DevelopmentSeedService>.Instance);
         await seed.ApplyAsync(new TestHostEnvironment(), CancellationToken.None);
 
-        Factory = new NkApiFactory(DatabaseConnectionString);
+        Factory = new NkApiFactory(
+            ApplicationConnectionString,
+            PlatformConnectionString,
+            AuditConnectionString,
+            contextCapability);
     }
 
     public async Task DisposeAsync()
@@ -63,8 +99,17 @@ public sealed class PostgresFixture : IAsyncLifetime
             await terminate.ExecuteNonQueryAsync();
         }
 
-        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{databaseName}\"", admin);
-        await drop.ExecuteNonQueryAsync();
+        await using (var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{databaseName}\"", admin))
+        {
+            await drop.ExecuteNonQueryAsync();
+        }
+
+        foreach (var login in runtimeLogins)
+        {
+            var quotedLogin = new NpgsqlCommandBuilder().QuoteIdentifier(login);
+            await using var dropLogin = new NpgsqlCommand($"DROP ROLE IF EXISTS {quotedLogin}", admin);
+            await dropLogin.ExecuteNonQueryAsync();
+        }
     }
 
     public async Task<Guid> CustomerIdAsync(string slug)
@@ -74,6 +119,35 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var command = new NpgsqlCommand("SELECT id FROM nk.customers WHERE slug = @slug", connection);
         command.Parameters.AddWithValue("slug", slug);
         return (Guid)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException($"Customer {slug} is missing."));
+    }
+
+    public async Task<Guid> CreateDedicatedCustomerAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        await using var connection = new NpgsqlConnection(DatabaseConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO nk.customers (service_provider_id, name, slug)
+            SELECT id, 'Idempotency capacity test', @slug
+            FROM nk.service_providers
+            WHERE slug = 'northstar-msp'
+            RETURNING id
+            """, connection);
+        command.Parameters.AddWithValue("slug", $"capacity-{suffix}");
+        return (Guid)(await command.ExecuteScalarAsync()
+            ?? throw new InvalidOperationException("Failed to create the dedicated customer."));
+    }
+
+    private string RuntimeConnection(string username)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(DatabaseConnectionString)
+        {
+            Username = username,
+            Password = $"test-only-{Guid.NewGuid():N}",
+            Pooling = true,
+            MaxPoolSize = 10
+        };
+        return builder.ConnectionString;
     }
 
     public async Task<Guid> MembershipIdAsync(string subject)
@@ -231,7 +305,12 @@ public sealed record SeededMembership(
     Guid CustomerId,
     string Subject);
 
-public sealed class NkApiFactory(string databaseConnectionString) : WebApplicationFactory<Program>
+public sealed class NkApiFactory(
+    string applicationConnectionString,
+    string platformConnectionString,
+    string auditConnectionString,
+    string contextCapability,
+    int maxIdempotencyRecordsPerTenant = 100000) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -242,7 +321,12 @@ public sealed class NkApiFactory(string databaseConnectionString) : WebApplicati
             {
                 ["Authentication:Mode"] = "Development",
                 ["Authentication:DevelopmentHeaderName"] = "X-NK-Dev-Subject",
-                ["Database:ConnectionString"] = databaseConnectionString
+                ["Database:MigrationConnectionString"] = string.Empty,
+                ["Database:ApplicationConnectionString"] = applicationConnectionString,
+                ["Database:PlatformConnectionString"] = platformConnectionString,
+                ["Database:AuditConnectionString"] = auditConnectionString,
+                ["Database:ContextCapability"] = contextCapability,
+                ["Idempotency:MaxRecordsPerTenant"] = maxIdempotencyRecordsPerTenant.ToString(System.Globalization.CultureInfo.InvariantCulture)
             });
         });
     }

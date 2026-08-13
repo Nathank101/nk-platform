@@ -8,6 +8,19 @@ namespace NkPlatform.ControlApi.IntegrationTests;
 [Collection(PostgresCollection.Name)]
 public sealed class IdempotencySecurityTests(PostgresFixture database)
 {
+    [Theory]
+    [InlineData(8)]
+    [InlineData(31)]
+    public async Task Low_entropy_short_key_is_rejected_before_storage(int keyLength)
+    {
+        var alder = await database.CustomerIdAsync("alder-finch");
+        using var client = CreateClient("alder-admin", new string('k', keyLength));
+
+        using var response = await CreateSiteAsync(client, alder, "Rejected key site", "Europe/London");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task Same_key_and_same_canonical_request_returns_original_site()
     {
@@ -97,7 +110,7 @@ public sealed class IdempotencySecurityTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task Same_key_in_different_authorised_tenants_is_rejected_without_exposing_the_original_result()
+    public async Task Same_key_in_different_authorised_tenants_has_independent_bindings()
     {
         var alder = await database.CustomerIdAsync("alder-finch");
         var brightwell = await database.CustomerIdAsync("brightwell");
@@ -109,14 +122,13 @@ public sealed class IdempotencySecurityTests(PostgresFixture database)
 
         using var brightwellClient = CreateClient("harbour-admin", key);
         using var brightwellResponse = await CreateSiteAsync(brightwellClient, brightwell, "Tenant-local site", "Europe/London");
-        var responseBody = await brightwellResponse.Content.ReadAsStringAsync();
+        var brightwellSite = await ReadSiteAsync(brightwellResponse);
 
         Assert.Equal(HttpStatusCode.Created, alderResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, brightwellResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, brightwellResponse.StatusCode);
         Assert.Equal(alder, alderSite.CustomerId);
-        Assert.DoesNotContain(alderSite.Id.ToString(), responseBody, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Tenant-local site", responseBody, StringComparison.Ordinal);
-        Assert.DoesNotContain(key, responseBody, StringComparison.Ordinal);
+        Assert.Equal(brightwell, brightwellSite.CustomerId);
+        Assert.NotEqual(alderSite.Id, brightwellSite.Id);
     }
 
     [Fact]
@@ -158,6 +170,41 @@ public sealed class IdempotencySecurityTests(PostgresFixture database)
                 response.Dispose();
             }
         }
+    }
+
+    [Fact]
+    public async Task Tenant_record_capacity_is_bounded_and_denial_is_audited()
+    {
+        var customerId = await database.CreateDedicatedCustomerAsync();
+        await using var boundedFactory = new NkApiFactory(
+            database.ApplicationConnectionString,
+            database.PlatformConnectionString,
+            database.AuditConnectionString,
+            database.ContextCapability,
+            maxIdempotencyRecordsPerTenant: 1);
+
+        using var firstClient = boundedFactory.CreateClient();
+        firstClient.DefaultRequestHeaders.Add("X-NK-Dev-Subject", "northstar-admin");
+        firstClient.DefaultRequestHeaders.Add("Idempotency-Key", NewKey());
+        using var first = await CreateSiteAsync(firstClient, customerId, "Within capacity", "Europe/London");
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
+        var correlationId = $"idempotency-capacity-{Guid.NewGuid():N}";
+        using var secondClient = boundedFactory.CreateClient();
+        secondClient.DefaultRequestHeaders.Add("X-NK-Dev-Subject", "northstar-admin");
+        secondClient.DefaultRequestHeaders.Add("Idempotency-Key", NewKey());
+        secondClient.DefaultRequestHeaders.Add(CorrelationMiddleware.HeaderName, correlationId);
+        using var second = await CreateSiteAsync(secondClient, customerId, "Beyond capacity", "Europe/London");
+        var body = await second.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.DoesNotContain("Within capacity", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Beyond capacity", body, StringComparison.Ordinal);
+        var auditEvent = Assert.Single(await database.AuditEventsByCorrelationAsync(correlationId));
+        Assert.Equal("site.create.capacity-exceeded", auditEvent.Action);
+        Assert.Equal(customerId, auditEvent.TenantId);
+        Assert.Equal("denied", auditEvent.Outcome);
+        Assert.Contains("tenant_idempotency_capacity", auditEvent.Metadata, StringComparison.Ordinal);
     }
 
     private HttpClient CreateClient(string subject, string key, string? correlationId = null)

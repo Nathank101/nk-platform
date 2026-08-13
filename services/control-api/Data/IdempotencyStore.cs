@@ -15,12 +15,42 @@ internal sealed record IdempotencyBinding(
 
 internal static class IdempotencyStore
 {
+    public static Task AcquireTenantQuotaLockAsync(
+        DatabaseSession session,
+        Guid tenantId,
+        CancellationToken cancellationToken) =>
+        AcquireLockAsync(session, $"nk.idempotency.quota.v1\n{tenantId:D}", cancellationToken);
+
     public static async Task AcquireKeyLockAsync(
         DatabaseSession session,
+        Guid tenantId,
         string idempotencyKey,
         CancellationToken cancellationToken)
     {
-        var lockMaterial = $"nk.idempotency.v1\n{idempotencyKey.Length}:{idempotencyKey}";
+        var lockMaterial = $"nk.idempotency.v2\n{tenantId:D}\n{idempotencyKey.Length}:{idempotencyKey}";
+        await AcquireLockAsync(session, lockMaterial, cancellationToken);
+    }
+
+    public static async Task<bool> HasCapacityAsync(
+        DatabaseSession session,
+        Guid tenantId,
+        int maxRecordsPerTenant,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) < @maximum FROM nk.idempotency_records WHERE tenant_id = @tenant_id",
+            session.Connection,
+            session.Transaction);
+        command.Parameters.AddWithValue("maximum", maxRecordsPerTenant);
+        command.Parameters.AddWithValue("tenant_id", tenantId);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+    }
+
+    private static async Task AcquireLockAsync(
+        DatabaseSession session,
+        string lockMaterial,
+        CancellationToken cancellationToken)
+    {
         var lockDigest = SHA256.HashData(Encoding.UTF8.GetBytes(lockMaterial));
         var lockKey = BinaryPrimitives.ReadInt64BigEndian(lockDigest);
         await using var command = new NpgsqlCommand(
@@ -71,7 +101,7 @@ internal static class IdempotencyStore
             VALUES (
                 @tenant_id, @key, @operation, @actor_subject, @request_digest,
                 @response_resource_id, @result_code)
-            ON CONFLICT (idempotency_key) DO NOTHING
+            ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
             """;
         await using var command = new NpgsqlCommand(sql, session.Connection, session.Transaction);
         command.Parameters.AddWithValue("tenant_id", binding.TenantId);

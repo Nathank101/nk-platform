@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "receipt_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  "tenant_id": "22222222-2222-4222-8222-222222222222",
+  "device_id": "66666666-6666-4666-8666-666666666666",
+  "job_instance_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "correlation_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  "status": "succeeded",
+  "recorded_at": "2030-01-01T10:03:01Z",
+  "envelope_digest": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+  "device_certificate_id": "77777777-7777-4777-8777-777777777777",
+  "device_key_id": "example-device-key",
+  "signature": "EXAMPLE_NOT_REAL_SIGNATURE_00000000000000000000"
+}

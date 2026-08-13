@@ -57,7 +57,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Authentication__Mode: Development
-      Database__ConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_USER};Password=${NK_POSTGRES_PASSWORD};Include Error Detail=false"
+      Database__MigrationConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_USER};Password=${NK_POSTGRES_PASSWORD};Include Error Detail=false"
+      Database__ApplicationConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_APP_USER:?set a distinct local application user};Password=${NK_POSTGRES_APP_PASSWORD:?set a distinct local application password};Include Error Detail=false"
+      Database__PlatformConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_PLATFORM_USER:?set a distinct local platform user};Password=${NK_POSTGRES_PLATFORM_PASSWORD:?set a distinct local platform password};Include Error Detail=false"
+      Database__AuditConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_AUDIT_USER:?set a distinct local audit user};Password=${NK_POSTGRES_AUDIT_PASSWORD:?set a distinct local audit password};Include Error Detail=false"
+      Database__ContextCapability: ${NK_DATABASE_CONTEXT_CAPABILITY:?set a distinct random context capability}
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,7 +76,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:8080
       Authentication__Mode: Development
-      Database__ConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_USER};Password=${NK_POSTGRES_PASSWORD};Include Error Detail=false"
+      Database__ApplicationConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_APP_USER:?set a distinct local application user};Password=${NK_POSTGRES_APP_PASSWORD:?set a distinct local application password};Include Error Detail=false"
+      Database__PlatformConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_PLATFORM_USER:?set a distinct local platform user};Password=${NK_POSTGRES_PLATFORM_PASSWORD:?set a distinct local platform password};Include Error Detail=false"
+      Database__AuditConnectionString: "Host=postgres;Port=5432;Database=${NK_POSTGRES_DB};Username=${NK_POSTGRES_AUDIT_USER:?set a distinct local audit user};Password=${NK_POSTGRES_AUDIT_PASSWORD:?set a distinct local audit password};Include Error Detail=false"
+      Database__ContextCapability: ${NK_DATABASE_CONTEXT_CAPABILITY:?set a distinct random context capability}
     ports:
       - "127.0.0.1:${NK_API_PORT:-5080}:8080"
     depends_on:

@@ -4,10 +4,10 @@ These rules apply to the entire repository. A more specific `AGENTS.md` may stre
 
 ## Current gate
 
-- The repository is in Stage 1: identity, tenancy and audit foundation. Do not implement Stage 2+ behavior without explicit human approval.
-- Permitted now: the management portal, control API, human identity abstraction, tenant authorization, PostgreSQL RLS, append-only audit, safe development seed data and tests.
-- Prohibited now: endpoint agents or enrolment, arbitrary command execution, PowerShell dispatch, patch/RMM operations, remote shell/control, tunnel routing, OPNsense mutation, NATS job processing, signing keys, or production deployment.
-- Future device and gateway concepts remain inert data-model or documentation extension points only.
+- Stage 1 is complete. The repository is in **Stage 2A: device-trust design only** under explicit human approval dated 2026-08-12. Do not implement Stage 2B, Stage 2C, or any later-stage behavior without a new explicit approval.
+- Permitted now: architecture and threat-model changes, ADRs, proposed data/API models, versioned JSON Schemas, non-secret fixtures, component/licence research, and validation checks for those design artifacts.
+- Prohibited now: an executable endpoint agent, enrolment or device API endpoints, database migrations for device entities, certificate issuance, private/signing keys, heartbeat or job runtime, NATS job processing, arbitrary command execution, PowerShell dispatch, patch/RMM operations, remote shell/control, remote-support execution, tunnel routing, OPNsense mutation, or production deployment.
+- Stage 2A contracts are inert proposals. Passing schema tests does not authorize accepting device traffic or executing a job.
 
 ## Security invariants
 

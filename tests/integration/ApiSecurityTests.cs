@@ -138,6 +138,50 @@ public sealed class ApiSecurityTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task Platform_administrator_can_list_selected_customer_memberships_with_platform_audit_scope()
+    {
+        var alder = await database.CustomerIdAsync("alder-finch");
+        var correlationId = $"platform-memberships-{Guid.NewGuid():N}";
+        using var client = CreateClient("platform-admin");
+        client.DefaultRequestHeaders.Add(CorrelationMiddleware.HeaderName, correlationId);
+
+        using var response = await client.GetAsync($"/api/v1/customers/{alder}/memberships");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var memberships = await response.Content.ReadFromJsonAsync<MembershipSummary[]>();
+
+        Assert.NotNull(memberships);
+        Assert.NotEmpty(memberships);
+        var auditEvent = Assert.Single(await database.AuditEventsByCorrelationAsync(correlationId));
+        Assert.Null(auditEvent.TenantId);
+        Assert.Null(auditEvent.ProviderId);
+        Assert.Equal("memberships.read", auditEvent.Action);
+        Assert.Equal(alder, auditEvent.ResourceId);
+        Assert.Contains("\"effectiveScope\": \"platform\"", auditEvent.Metadata, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Customer_reader_can_list_own_memberships_but_cross_tenant_substitution_is_unestablished()
+    {
+        var alder = await database.CustomerIdAsync("alder-finch");
+        var brightwell = await database.CustomerIdAsync("brightwell");
+        using var client = CreateClient("alder-viewer");
+
+        using var ownResponse = await client.GetAsync($"/api/v1/customers/{alder}/memberships");
+        Assert.Equal(HttpStatusCode.OK, ownResponse.StatusCode);
+
+        var correlationId = $"cross-tenant-memberships-{Guid.NewGuid():N}";
+        client.DefaultRequestHeaders.Add(CorrelationMiddleware.HeaderName, correlationId);
+        using var substitutedResponse = await client.GetAsync($"/api/v1/customers/{brightwell}/memberships");
+
+        Assert.Equal(HttpStatusCode.NotFound, substitutedResponse.StatusCode);
+        var auditEvent = Assert.Single(await database.AuditEventsByCorrelationAsync(correlationId));
+        Assert.Null(auditEvent.TenantId);
+        Assert.Null(auditEvent.ProviderId);
+        Assert.Equal(brightwell, auditEvent.ResourceId);
+        Assert.Contains("\"effectiveScope\": \"unestablished\"", auditEvent.Metadata, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Msp_technician_cannot_gain_platform_administrator_access()
     {
         using var client = CreateClient("northstar-tech");

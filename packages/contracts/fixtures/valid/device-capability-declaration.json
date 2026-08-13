@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "declaration_id": "99999999-9999-4999-8999-999999999999",
+  "tenant_id": "22222222-2222-4222-8222-222222222222",
+  "device_id": "66666666-6666-4666-8666-666666666666",
+  "agent_version": "0.1.0-design",
+  "platform": "windows",
+  "architecture": "x64",
+  "capabilities": [
+    "control.heartbeat",
+    "rmm.inventory",
+    "rmm.device_ping"
+  ],
+  "providers": [
+    {
+      "provider_id": "nk.base",
+      "provider_version": "0.1.0-design",
+      "capabilities": [
+        "control.heartbeat",
+        "rmm.device_ping"
+      ]
+    },
+    {
+      "provider_id": "nk.windows.inventory",
+      "provider_version": "0.1.0-design",
+      "capabilities": [
+        "rmm.inventory"
+      ]
+    }
+  ],
+  "collected_at": "2030-01-01T10:01:00Z",
+  "declaration_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+}

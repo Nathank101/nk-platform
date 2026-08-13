@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "audience": "nk-device",
+  "job_instance_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "intent_digest": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "authorization_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  "correlation_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  "tenant_id": "22222222-2222-4222-8222-222222222222",
+  "target_device_id": "66666666-6666-4666-8666-666666666666",
+  "required_capability": "rmm.device_ping",
+  "entitlement_revision": 1,
+  "job_type": "device.ping",
+  "job_type_version": 1,
+  "parameters": {},
+  "payload_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "issued_at": "2030-01-01T10:03:00Z",
+  "not_before": "2030-01-01T10:03:00Z",
+  "expires_at": "2030-01-01T10:04:00Z",
+  "nonce": "EXAMPLE_NONCE_00000000000000000000",
+  "signer_key_id": "example-development-job-signer",
+  "signature": "EXAMPLE_NOT_REAL_SIGNATURE_00000000000000000000"
+}

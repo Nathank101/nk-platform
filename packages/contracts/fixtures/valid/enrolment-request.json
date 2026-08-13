@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "invitation_id": "44444444-4444-4444-8444-444444444444",
+  "enrolment_token": "EXAMPLE_NOT_REAL_ENROLMENT_TOKEN_0000000000000000",
+  "agent_instance_id": "55555555-5555-4555-8555-555555555555",
+  "device": {
+    "platform": "windows",
+    "architecture": "x64",
+    "agent_version": "0.1.0-design",
+    "display_name": "EXAMPLE-WIN11"
+  },
+  "requested_capabilities": [
+    "control.heartbeat",
+    "rmm.inventory",
+    "rmm.device_ping"
+  ],
+  "identity_proof": {
+    "proof_type": "pkcs10",
+    "csr_der_base64url": "EXAMPLE_NOT_REAL_CSR_DER_000000000000000000000"
+  }
+}
