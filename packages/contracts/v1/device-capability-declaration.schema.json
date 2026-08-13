@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.nk.invalid/v1/device-capability-declaration.schema.json",
+  "title": "NK device capability declaration v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "declaration_id",
+    "tenant_id",
+    "device_id",
+    "agent_version",
+    "platform",
+    "architecture",
+    "capabilities",
+    "providers",
+    "collected_at",
+    "declaration_digest"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "declaration_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "device_id": { "type": "string", "format": "uuid" },
+    "agent_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$",
+      "maxLength": 64
+    },
+    "platform": { "const": "windows" },
+    "architecture": { "const": "x64" },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "control.heartbeat",
+          "rmm.inventory",
+          "rmm.device_ping",
+          "patching.assess",
+          "patching.install",
+          "remote_support.session",
+          "firewall.tunnel"
+        ]
+      }
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider_id", "provider_version", "capabilities"],
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{2,127}$"
+          },
+          "provider_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "capabilities": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "control.heartbeat",
+                "rmm.inventory",
+                "rmm.device_ping",
+                "patching.assess",
+                "patching.install",
+                "remote_support.session",
+                "firewall.tunnel"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "declaration_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+  }
+}

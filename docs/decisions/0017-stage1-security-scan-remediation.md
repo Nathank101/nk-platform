@@ -1,0 +1,34 @@
+# ADR-0017: Stage 1 database, idempotency and secret-scan hardening
+
+- Status: Accepted for pre-production security remediation
+- Date: 2026-08-13
+
+## Context
+
+A repository-wide security review found three medium-severity weaknesses in the implemented Stage 1 foundation: the migration job and API shared the PostgreSQL bootstrap credential; idempotency keys occupied one global namespace and had no storage bound; and the source gate relied on a narrow repository-specific regex scanner. These are Stage 1 security defects, not authorization for any Stage 2B runtime.
+
+## Decision
+
+The one-shot migration process alone receives the bootstrap connection. It provisions three distinct `LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` identities, each with exactly one group-role membership: application, platform-read or audit-write. The running API receives only those three runtime connections and validates their attributes and memberships before accepting traffic. An unexpected existing role membership fails closed rather than being silently removed.
+
+Caller-settable PostgreSQL custom GUCs no longer establish authorization context. A separate, high-entropy request-context capability is stored outside the database connections; migration writes only its SHA-256 digest into a table with no runtime-role access. A security-definer function verifies the capability and records subject, tenant, provider and correlation context against the current backend PID and transaction ID in another protected table. RLS helpers read only that transaction-bound record. Direct runtime credentials can still set arbitrary custom GUC text, but it has no authorization effect; a missing or wrong capability leaves context unestablished and rows fail closed. This is a bearer capability, not a device/job signing key or production secret-provider decision.
+
+Idempotency locks and unique bindings are scoped by the server-authorized tenant. Operation, authenticated actor and canonical request digest remain part of the stored binding and therefore detect operation, actor, target or payload substitution within that namespace. New caller keys are 32–128 characters, should contain at least 128 bits of randomness, are never logged, and may be independently reused by a different authorized tenant without collision. Migration 006 uses a PostgreSQL `NOT VALID` check to preserve valid 8–31-character Stage 1 rows while enforcing the new floor on every insert/update; only an existing fully bound short row can exact-replay, and missing, unbound or substituted short use fails closed. A transaction-scoped tenant lock makes the configurable per-tenant record ceiling atomic; the default pre-production ceiling is 100,000 records and exhaustion returns an audited, sanitized `429`. Forward migrations `006_tenant_scoped_idempotency_and_runtime_roles.sql` and `007_tenant_local_operation_bound_idempotency.sql` establish the final tenant-local key without rewriting an already applied migration, and add a tenant/creation-time index for future reviewed retention work.
+
+The exact staged index, committed `HEAD`, and separate modified/untracked snapshots are materialized into isolated temporary directories and scanned by Gitleaks v8.30.1 from an immutable multi-platform image digest. The maintained default rules are extended, not replaced, by NK-specific credential-assignment, Authorization-header and database-URL rules. Findings are fully redacted. Decode and nested-archive scanning are enabled, while the existing `.env`, private-key, portal-source and Stage-boundary path policies remain in force.
+
+## Security implications
+
+The API no longer holds schema-owner/bootstrap authority, compromise of one runtime database credential cannot assume the other runtime roles, and a database credential alone cannot forge human/tenant context through custom GUCs. The context capability is independent from all database passwords and is compared only as a digest inside the protected security-definer path. RLS remains defence in depth against application query defects, but the complete control API is still the authority that holds the capability and establishes context. Compromise of the full API process can therefore issue authorized-looking database requests; containing that threat requires an approved higher-isolation authorization/context-issuance service and production secret-manager architecture. No context-signing mechanism is introduced because cryptographic algorithms and key custody require human review.
+
+Tenant-scoped idempotency removes cross-tenant availability preemption and occupancy probing while preserving same-tenant operation-substitution conflicts. The hard ceiling bounds storage growth, but without an approved retention policy a tenant that reaches its ceiling remains fail-closed until an authorized maintenance process releases capacity. Serializing first-use bindings per tenant is an intentional Stage 1 correctness tradeoff and may need a partitioned counter design at production scale.
+
+The pinned maintained scanner materially expands provider, entropy, decoded-content and archive coverage, but no scanner proves that source is secret-free. Hosted CI isolation, protected required checks, historical scanning, alerting and credential-revocation procedures remain production gates.
+
+## Consequences and limitations
+
+Local `.env` files now require pairwise-distinct disposable development secrets for migration, application, platform, audit and protected context, each at least 32 characters and not a recognizable placeholder. The long-running API rejects any configured migration connection before accepting traffic. Startup also rejects contaminated direct/recursive role switching, ownership, database/schema creation, migration-history mutation, audit mutation and protected-context table access; these checks do not contain a compromised API process because that process still holds the context capability. Production credential/capability provider, rotation, revocation and workload identity choices remain human decisions; the repository defines privilege contracts but does not select a cloud secret manager. Protected context rows are bounded by active/reused PostgreSQL backend PIDs and transaction IDs, but require operational observation before production scale. Idempotency records currently have indefinite retention because duration and cleanup authority remain unapproved. Gitleaks requires Docker for the provider-neutral local gate and must be updated through reviewed, digest-pinned dependency changes.
+
+## Supersession
+
+This supersedes ADR-0012's global idempotency namespace and global-collision tradeoff. It refines ADR-0007's local bootstrap-role model and ADR-0009's CI baseline without changing the production IdP, hosting, data-residency, retention or secret-provider decisions.

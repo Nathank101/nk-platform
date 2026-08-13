@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.nk.invalid/v1/enrolment-request.schema.json",
+  "title": "NK CSR enrolment request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "invitation_id",
+    "enrolment_token",
+    "agent_instance_id",
+    "device",
+    "requested_capabilities",
+    "identity_proof"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "invitation_id": { "type": "string", "format": "uuid" },
+    "enrolment_token": {
+      "type": "string",
+      "minLength": 43,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "writeOnly": true
+    },
+    "agent_instance_id": { "type": "string", "format": "uuid" },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "architecture", "agent_version", "display_name"],
+      "properties": {
+        "platform": { "const": "windows" },
+        "architecture": { "const": "x64" },
+        "agent_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$",
+          "maxLength": 64
+        },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "requested_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "control.heartbeat",
+          "rmm.inventory",
+          "rmm.device_ping",
+          "patching.assess",
+          "patching.install",
+          "remote_support.session",
+          "firewall.tunnel"
+        ]
+      }
+    },
+    "identity_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proof_type", "csr_der_base64url"],
+      "properties": {
+        "proof_type": { "const": "pkcs10" },
+        "csr_der_base64url": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 16384,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      }
+    }
+  }
+}

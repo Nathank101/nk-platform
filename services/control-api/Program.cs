@@ -9,6 +9,7 @@ using NkPlatform.ControlApi.Middleware;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+var migrationMode = args.Length > 0 && args[0].Equals("migrate", StringComparison.OrdinalIgnoreCase);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.JsonWriterOptions = new JsonWriterOptions { Indented = false });
@@ -25,18 +26,28 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpContextAccessor();
 
+builder.Services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(migrationMode));
 builder.Services.AddOptions<DatabaseOptions>()
     .Bind(builder.Configuration.GetSection(DatabaseOptions.SectionName))
-    .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString), "Database connection string is required.")
+    .ValidateOnStart();
+builder.Services.AddOptions<IdempotencyOptions>()
+    .Bind(builder.Configuration.GetSection(IdempotencyOptions.SectionName))
+    .Validate(options => options.MaxRecordsPerTenant is >= 1 and <= 1_000_000,
+        "Idempotency MaxRecordsPerTenant must be explicitly bounded between 1 and 1,000,000.")
     .ValidateOnStart();
 
 builder.Services.AddSingleton(serviceProvider =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-    var dataSourceBuilder = new NpgsqlDataSourceBuilder(options.ConnectionString);
-    dataSourceBuilder.EnableParameterLogging(false);
-    return dataSourceBuilder.Build();
+    return new RuntimeDatabaseDataSources(options);
 });
+builder.Services.AddSingleton(serviceProvider =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+    return new MigrationDatabaseDataSource(options.MigrationConnectionString);
+});
+builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value);
+builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IOptions<IdempotencyOptions>>().Value);
 
 builder.Services.AddNkAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddAuthorizationBuilder()
@@ -49,14 +60,19 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddScoped<DatabaseSessionFactory>();
 builder.Services.AddScoped<MigrationRunner>();
 builder.Services.AddScoped<DevelopmentSeedService>();
+builder.Services.AddScoped<RuntimeDatabaseLoginProvisioner>();
 builder.Services.AddScoped<AccessService>();
 builder.Services.AddScoped<ControlPlaneRepository>();
 builder.Services.AddScoped<IAuditWriter, AuditWriter>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAdministratorHandler>();
+if (!migrationMode)
+{
+    builder.Services.AddHostedService<RuntimeDatabasePrivilegeValidator>();
+}
 
 var app = builder.Build();
 
-if (args.Length > 0 && args[0].Equals("migrate", StringComparison.OrdinalIgnoreCase))
+if (migrationMode)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var migrations = scope.ServiceProvider.GetRequiredService<MigrationRunner>();

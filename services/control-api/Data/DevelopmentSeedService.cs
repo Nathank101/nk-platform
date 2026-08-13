@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace NkPlatform.ControlApi.Data;
 
-public sealed class DevelopmentSeedService(NpgsqlDataSource dataSource, ILogger<DevelopmentSeedService> logger)
+public sealed class DevelopmentSeedService(MigrationDatabaseDataSource migrationDatabase, ILogger<DevelopmentSeedService> logger)
 {
     private const string SeedResource = "NkPlatform.ControlApi.Database.Seed.development.sql";
 
@@ -20,7 +20,7 @@ public sealed class DevelopmentSeedService(NpgsqlDataSource dataSource, ILogger<
         using var reader = new StreamReader(stream);
         var sql = await reader.ReadToEndAsync(cancellationToken);
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await migrationDatabase.DataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = 60 };
         await command.ExecuteNonQueryAsync(cancellationToken);

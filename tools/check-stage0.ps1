@@ -5,9 +5,23 @@ $required = @(
   'AGENTS.md', 'SECURITY.md', 'README.md', 'docs/PRODUCT.md',
   'docs/ARCHITECTURE.md', 'docs/THREAT-MODEL.md', 'docs/DATA-MODEL.md',
   'docs/API-CONTRACTS.md', 'docs/TEST-STRATEGY.md', 'docs/ROADMAP.md',
+  'docs/STAGE-2.md', 'docs/COMPONENT-REGISTRY.md',
+  'packages/contracts/README.md',
   'docs/decisions/0001-monorepo-and-primary-stack.md',
+  'docs/decisions/0013-stage2a-device-identity-and-enrolment.md',
+  'docs/decisions/0014-modular-capabilities-and-provider-adapters.md',
+  'docs/decisions/0015-signed-device-ping-and-replay-boundary.md',
+  'docs/decisions/0016-reuse-first-component-governance.md',
   'infra/local/compose.yaml', 'infra/local/.env.example',
-  'packages/contracts/v1/job-envelope.schema.json'
+  'packages/contracts/v1/job-envelope.schema.json',
+  'packages/contracts/v1/enrolment-invitation.schema.json',
+  'packages/contracts/v1/enrolment-request.schema.json',
+  'packages/contracts/v1/enrolment-result.schema.json',
+  'packages/contracts/v1/device-capability-declaration.schema.json',
+  'packages/contracts/v1/device-entitlement.schema.json',
+  'packages/contracts/v1/device-heartbeat.schema.json',
+  'packages/contracts/v1/device-receipt.schema.json',
+  'packages/contracts/fixtures/manifest.json'
 )
 
 $errors = [System.Collections.Generic.List[string]]::new()
@@ -21,6 +35,9 @@ $requiredPhrases = @(
   @{ File = 'docs/ARCHITECTURE.md'; Text = 'outbound initiated' },
   @{ File = 'docs/THREAT-MODEL.md'; Text = 'Cross-tenant access' },
   @{ File = 'docs/ROADMAP.md'; Text = 'Stage 9' },
+  @{ File = 'docs/STAGE-2.md'; Text = 'Do not begin Stage 2B without explicit approval' },
+  @{ File = 'docs/ARCHITECTURE.md'; Text = 'device never receives database, Redis or NATS credentials' },
+  @{ File = 'docs/COMPONENT-REGISTRY.md'; Text = 'Blocked absent written commercial licence' },
   @{ File = 'AGENTS.md'; Text = 'Generic browser-to-shell execution is forbidden' }
 )
 foreach ($item in $requiredPhrases) {

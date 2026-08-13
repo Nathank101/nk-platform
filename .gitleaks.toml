@@ -1,0 +1,36 @@
+title = "NK Platform secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nk-assigned-credential"
+description = "Credential assigned to a common secret-bearing configuration key"
+regex = '''(?i)(?:github[_-]?token|aws[_-]?secret[_-]?access[_-]?key|authorization|client[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token|password)[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+_.:@-]{20,})'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["token", "secret", "authorization", "password", "api_key", "api-key"]
+
+[[rules.allowlists]]
+description = "Reviewed non-secret template markers"
+stopwords = ["REPLACE", "PLACEHOLDER", "EXAMPLE", "Development"]
+
+[[rules]]
+id = "nk-authorization-header"
+description = "Credential embedded in an HTTP Authorization header"
+regex = '''(?i)authorization[ \t]*[:=][ \t]*["']?(?:bearer|basic)[ \t]+([A-Za-z0-9/+_.:@=-]{16,})'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["authorization"]
+
+[[rules]]
+id = "nk-database-url-credential"
+description = "Credential embedded in a database or cache connection URL"
+regex = '''(?i)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:([^@\s/]{8,})@'''
+secretGroup = 1
+entropy = 2.5
+keywords = ["postgres://", "postgresql://", "mysql://", "mongodb://", "mongodb+srv://", "redis://"]
+
+[[rules.allowlists]]
+description = "Reviewed non-secret template markers"
+stopwords = ["REPLACE", "PLACEHOLDER", "EXAMPLE"]

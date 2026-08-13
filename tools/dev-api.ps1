@@ -23,23 +23,48 @@ Get-Content -LiteralPath $envPath | ForEach-Object {
   }
 }
 
-foreach ($required in @('NK_POSTGRES_DB', 'NK_POSTGRES_USER', 'NK_POSTGRES_PASSWORD', 'NK_POSTGRES_PORT')) {
+foreach ($required in @(
+  'NK_POSTGRES_DB',
+  'NK_POSTGRES_USER',
+  'NK_POSTGRES_PASSWORD',
+  'NK_POSTGRES_APP_USER',
+  'NK_POSTGRES_APP_PASSWORD',
+  'NK_POSTGRES_PLATFORM_USER',
+  'NK_POSTGRES_PLATFORM_PASSWORD',
+  'NK_POSTGRES_AUDIT_USER',
+  'NK_POSTGRES_AUDIT_PASSWORD',
+  'NK_DATABASE_CONTEXT_CAPABILITY',
+  'NK_POSTGRES_PORT'
+)) {
   if ([string]::IsNullOrWhiteSpace($settings[$required])) {
     throw "Missing $required in infra/local/.env"
   }
 }
 
-$connection = "Host=127.0.0.1;Port=$($settings.NK_POSTGRES_PORT);Database=$($settings.NK_POSTGRES_DB);Username=$($settings.NK_POSTGRES_USER);Password=$($settings.NK_POSTGRES_PASSWORD);Include Error Detail=false"
+$migrationConnection = "Host=127.0.0.1;Port=$($settings.NK_POSTGRES_PORT);Database=$($settings.NK_POSTGRES_DB);Username=$($settings.NK_POSTGRES_USER);Password=$($settings.NK_POSTGRES_PASSWORD);Include Error Detail=false"
+$applicationConnection = "Host=127.0.0.1;Port=$($settings.NK_POSTGRES_PORT);Database=$($settings.NK_POSTGRES_DB);Username=$($settings.NK_POSTGRES_APP_USER);Password=$($settings.NK_POSTGRES_APP_PASSWORD);Include Error Detail=false"
+$platformConnection = "Host=127.0.0.1;Port=$($settings.NK_POSTGRES_PORT);Database=$($settings.NK_POSTGRES_DB);Username=$($settings.NK_POSTGRES_PLATFORM_USER);Password=$($settings.NK_POSTGRES_PLATFORM_PASSWORD);Include Error Detail=false"
+$auditConnection = "Host=127.0.0.1;Port=$($settings.NK_POSTGRES_PORT);Database=$($settings.NK_POSTGRES_DB);Username=$($settings.NK_POSTGRES_AUDIT_USER);Password=$($settings.NK_POSTGRES_AUDIT_PASSWORD);Include Error Detail=false"
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:Authentication__Mode = 'Development'
-$env:Database__ConnectionString = $connection
+$env:Database__ApplicationConnectionString = $applicationConnection
+$env:Database__PlatformConnectionString = $platformConnection
+$env:Database__AuditConnectionString = $auditConnection
+$env:Database__ContextCapability = $settings.NK_DATABASE_CONTEXT_CAPABILITY
 $project = Join-Path $root 'services/control-api/NkPlatform.ControlApi.csproj'
 
 switch ($Action) {
-  'Migrate' { & dotnet run --project $project -- migrate --seed }
-  'Run' { & dotnet run --project $project }
+  'Migrate' {
+    $env:Database__MigrationConnectionString = $migrationConnection
+    & dotnet run --project $project -- migrate --seed
+  }
+  'Run' {
+    Remove-Item Env:Database__MigrationConnectionString -ErrorAction SilentlyContinue
+    & dotnet run --project $project
+  }
   'Test' {
-    $env:NK_TEST_DATABASE_ADMIN = $connection -replace 'Database=[^;]*', 'Database=postgres'
+    Remove-Item Env:Database__MigrationConnectionString -ErrorAction SilentlyContinue
+    $env:NK_TEST_DATABASE_ADMIN = $migrationConnection -replace 'Database=[^;]*', 'Database=postgres'
     $arguments = @(
       'test',
       (Join-Path $root 'tests/integration/NkPlatform.ControlApi.IntegrationTests.csproj'),

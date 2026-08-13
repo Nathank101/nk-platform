@@ -189,7 +189,7 @@ public static partial class ControlPlaneEndpoints
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
-                ["Idempotency-Key"] = ["A valid 8-128 character Idempotency-Key header is required."]
+                ["Idempotency-Key"] = ["A syntactically valid 8-128 character Idempotency-Key header is required; new keys must contain 32-128 characters."]
             });
         }
 
@@ -213,6 +213,26 @@ public static partial class ControlPlaneEndpoints
                     ["correlationId"] = httpRequest.HttpContext.TraceIdentifier
                 });
         }
+        if (operation.Disposition == CreateSiteDisposition.LowEntropyRejected)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["Idempotency-Key"] = ["New idempotency keys must contain 32-128 allow-listed characters."]
+            });
+        }
+        if (operation.Disposition == CreateSiteDisposition.CapacityExceeded)
+        {
+            SecurityAuditMiddleware.MarkHandled(httpRequest.HttpContext);
+            return Results.Problem(
+                statusCode: StatusCodes.Status429TooManyRequests,
+                title: "Idempotency capacity exceeded",
+                detail: "This tenant cannot accept another distinct idempotent mutation until capacity is released.",
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "idempotency_capacity_exceeded",
+                    ["correlationId"] = httpRequest.HttpContext.TraceIdentifier
+                });
+        }
 
         var site = operation.Site ?? throw new InvalidOperationException("Successful site creation returned no site.");
         return Results.Created($"/api/v1/customers/{customerId}/sites/{site.Id}", site);
@@ -227,13 +247,13 @@ public static partial class ControlPlaneEndpoints
         CancellationToken cancellationToken)
     {
         var subject = GetSubject(principal);
-        var roles = await access.GetCustomerRolesAsync(subject, customerId, cancellationToken);
-        if (!roles.Overlaps(RoleKeys.CustomerReaders))
+        var accessScope = await GetCustomerReadScopeAsync(access, subject, customerId, cancellationToken);
+        if (accessScope == CustomerReadScope.None)
         {
             return Results.NotFound();
         }
 
-        SecurityAuditScope.EstablishTenant(httpRequest.HttpContext, customerId);
+        EstablishCustomerReadAuditScope(httpRequest.HttpContext, customerId, accessScope);
         return Results.Ok(await repository.ListMembershipsAsync(subject, customerId, cancellationToken));
     }
 
@@ -263,7 +283,7 @@ public static partial class ControlPlaneEndpoints
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
-                ["Idempotency-Key"] = ["A valid 8-128 character Idempotency-Key header is required."]
+                ["Idempotency-Key"] = ["A syntactically valid 8-128 character Idempotency-Key header is required; new keys must contain 32-128 characters."]
             });
         }
 
@@ -284,6 +304,26 @@ public static partial class ControlPlaneEndpoints
                 extensions: new Dictionary<string, object?>
                 {
                     ["code"] = "idempotency_conflict",
+                    ["correlationId"] = httpRequest.HttpContext.TraceIdentifier
+                });
+        }
+        if (operation.Disposition == RemoveMembershipDisposition.LowEntropyRejected)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["Idempotency-Key"] = ["New idempotency keys must contain 32-128 allow-listed characters."]
+            });
+        }
+        if (operation.Disposition == RemoveMembershipDisposition.CapacityExceeded)
+        {
+            SecurityAuditMiddleware.MarkHandled(httpRequest.HttpContext);
+            return Results.Problem(
+                statusCode: StatusCodes.Status429TooManyRequests,
+                title: "Idempotency capacity exceeded",
+                detail: "This tenant cannot accept another distinct idempotent mutation until capacity is released.",
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "idempotency_capacity_exceeded",
                     ["correlationId"] = httpRequest.HttpContext.TraceIdentifier
                 });
         }

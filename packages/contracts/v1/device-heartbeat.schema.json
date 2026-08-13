@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.nk.invalid/v1/device-heartbeat.schema.json",
+  "title": "NK device heartbeat v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "heartbeat_id",
+    "tenant_id",
+    "device_id",
+    "certificate_id",
+    "sequence",
+    "collected_at",
+    "agent_version",
+    "entitlement_revision",
+    "capability_declaration_id",
+    "capability_declaration_digest",
+    "health"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "heartbeat_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "device_id": { "type": "string", "format": "uuid" },
+    "certificate_id": { "type": "string", "format": "uuid" },
+    "sequence": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "agent_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$",
+      "maxLength": 64
+    },
+    "entitlement_revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "capability_declaration_id": { "type": "string", "format": "uuid" },
+    "capability_declaration_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "degraded" } },
+            "required": ["status"]
+          },
+          "then": { "required": ["reason_code"] },
+          "else": { "not": { "required": ["reason_code"] } }
+        }
+      ],
+      "properties": {
+        "status": { "enum": ["healthy", "degraded"] },
+        "reason_code": {
+          "enum": [
+            "provider_unavailable",
+            "identity_renewal_due",
+            "entitlement_stale",
+            "entitlement_capability_unsupported",
+            "local_storage_pressure"
+          ]
+        }
+      }
+    }
+  }
+}

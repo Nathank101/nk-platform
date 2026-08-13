@@ -3,13 +3,16 @@ using Npgsql;
 
 namespace NkPlatform.ControlApi.Data;
 
-public sealed class MigrationRunner(NpgsqlDataSource dataSource, ILogger<MigrationRunner> logger)
+public sealed class MigrationRunner(
+    MigrationDatabaseDataSource migrationDatabase,
+    RuntimeDatabaseLoginProvisioner loginProvisioner,
+    ILogger<MigrationRunner> logger)
 {
     private const string ResourceMarker = ".Database.Migrations.";
 
     public async Task ApplyAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await migrationDatabase.DataSource.OpenConnectionAsync(cancellationToken);
         await using (var bootstrap = new NpgsqlCommand("""
             CREATE SCHEMA IF NOT EXISTS nk;
             CREATE TABLE IF NOT EXISTS nk.schema_migrations (
@@ -58,5 +61,7 @@ public sealed class MigrationRunner(NpgsqlDataSource dataSource, ILogger<Migrati
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("Applied database migration {MigrationVersion}", version);
         }
+
+        await loginProvisioner.ApplyAsync(cancellationToken);
     }
 }

@@ -79,6 +79,39 @@ try {
     } -ShouldPass $false -ExpectedFinding $template
   }
 
+  Invoke-ScannerCase -Name 'github-token' -Files @{
+    'config/provider.yaml.example' = ('GITHUB_TOKEN=ghp_' + [Guid]::NewGuid().ToString('N') + 'Ab7Z')
+  } -ShouldPass $false -ExpectedFinding 'Maintained Gitleaks scan'
+
+  Invoke-ScannerCase -Name 'aws-secret-access-key' -Files @{
+    'config/aws.env.example' = ('AWS_SECRET_ACCESS_KEY=' + [Convert]::ToBase64String([Guid]::NewGuid().ToByteArray()) + 'Ab7Zq9')
+  } -ShouldPass $false -ExpectedFinding 'Maintained Gitleaks scan'
+
+  Invoke-ScannerCase -Name 'authorization-header' -Files @{
+    'config/client.conf.example' = ('Authorization: Bearer ' + [Guid]::NewGuid().ToString('N') + '.Ab7Zq9')
+  } -ShouldPass $false -ExpectedFinding 'Maintained Gitleaks scan'
+
+  Invoke-ScannerCase -Name 'database-url-credential' -Files @{
+    'config/database.conf.example' = ('DATABASE_URL=postgresql://service:' + [Guid]::NewGuid().ToString('N') + 'Ab7Z@database.invalid/nk')
+  } -ShouldPass $false -ExpectedFinding 'Maintained Gitleaks scan'
+
+  Invoke-ScannerCase -Name 'secret-in-archive' -Files @{
+    'README.md' = 'Archive-scanning regression fixture.'
+  } -ShouldPass $false -ExpectedFinding 'Maintained Gitleaks scan' -AfterStage {
+    param($caseRoot, $unusedCanary)
+    $archiveSource = Join-Path $caseRoot 'archive-source.txt'
+    $archivePath = Join-Path $caseRoot 'config/secrets.zip'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $archivePath) -Force | Out-Null
+    [IO.File]::WriteAllText(
+      $archiveSource,
+      ('GITHUB_TOKEN=ghp_' + [Guid]::NewGuid().ToString('N') + 'Ab7Z'),
+      [Text.UTF8Encoding]::new($false))
+    Compress-Archive -LiteralPath $archiveSource -DestinationPath $archivePath
+    Remove-Item -LiteralPath $archiveSource -Force
+    & git -C $caseRoot add -- 'config/secrets.zip'
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to stage the archive scanner fixture.' }
+  }
+
   Invoke-ScannerCase -Name 'staged-secret-clean-working-copy' -Files @{
     '.env.example' = $canary
   } -ShouldPass $false -ExpectedFinding '.env.example' -ExpectedSource '[index]' -AfterStage {

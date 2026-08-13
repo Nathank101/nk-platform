@@ -1,12 +1,14 @@
+using NkPlatform.ControlApi.Configuration;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace NkPlatform.ControlApi.Data;
 
-public sealed class DatabaseSessionFactory(NpgsqlDataSource dataSource)
+public sealed class DatabaseSessionFactory(RuntimeDatabaseDataSources dataSources, DatabaseOptions options)
 {
     public async Task<DatabaseSession> OpenAsync(DatabaseScope scope, CancellationToken cancellationToken)
     {
-        var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var connection = await dataSources.ForRole(scope.Role).OpenConnectionAsync(cancellationToken);
         var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         try
@@ -25,17 +27,21 @@ public sealed class DatabaseSessionFactory(NpgsqlDataSource dataSource)
             }
 
             const string contextSql = """
-                SELECT
-                    set_config('nk.subject', @subject, true),
-                    set_config('nk.tenant_id', @tenant_id, true),
-                    set_config('nk.provider_id', @provider_id, true),
-                    set_config('nk.correlation_id', @correlation_id, true)
+                SELECT nk.establish_request_context(
+                    @capability, @subject, @tenant_id, @provider_id, @correlation_id)
                 """;
 
             await using var contextCommand = new NpgsqlCommand(contextSql, connection, transaction);
+            contextCommand.Parameters.AddWithValue("capability", options.ContextCapability);
             contextCommand.Parameters.AddWithValue("subject", scope.Subject);
-            contextCommand.Parameters.AddWithValue("tenant_id", scope.TenantId?.ToString() ?? string.Empty);
-            contextCommand.Parameters.AddWithValue("provider_id", scope.ProviderId?.ToString() ?? string.Empty);
+            contextCommand.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid)
+            {
+                Value = (object?)scope.TenantId ?? DBNull.Value
+            });
+            contextCommand.Parameters.Add(new NpgsqlParameter("provider_id", NpgsqlDbType.Uuid)
+            {
+                Value = (object?)scope.ProviderId ?? DBNull.Value
+            });
             contextCommand.Parameters.AddWithValue("correlation_id", scope.CorrelationId ?? string.Empty);
             await contextCommand.ExecuteNonQueryAsync(cancellationToken);
 
